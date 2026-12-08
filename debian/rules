@@ -25,7 +25,7 @@ ifneq (,$(wildcard vendor/modules.txt))
 export GOFLAGS      := -buildmode=pie -mod=vendor
 export GOPROXY      := off
 else
-export GOFLAGS      := -buildmode=pie -mod=readonly
+export GOFLAGS      := -buildmode=pie -mod=readonly -modcacherw
 endif
 # Builders may have no writable HOME (Launchpad: /nonexistent).
 export GOCACHE      := $(CURDIR)/debian/.gocache
@@ -52,6 +52,7 @@ PLASMA_NM_NEXT     := $(shell echo '$(PLASMA_NM_UPSTREAM)' | awk -F. -v OFS=. '{
 	dh $@
 
 override_dh_auto_clean:
+	chmod -R u+w debian/.gopath 2>/dev/null || true
 	rm -rf $(PLASMA_BUILD) bin debian/.gocache debian/.gopath
 
 override_dh_auto_configure:
