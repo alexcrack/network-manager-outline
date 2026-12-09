@@ -35,16 +35,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "network-manager-outline"
 
-# Ubuntu releases: version number, Go build dependency, Plasma 6 available.
+# Ubuntu releases: version number, Go build dependency, Plasma 6 available,
+# GTK4 libnma available (GNOME Settings 42+; 22.04 has GNOME Settings 41, GTK3).
 SERIES = {
-    "jammy": ("22.04", "golang-1.25-go", False),
-    "noble": ("24.04", "golang-1.25-go", False),
-    "resolute": ("26.04", "golang-go (>= 2:1.25~)", True),
+    "jammy": ("22.04", "golang-1.25-go", False, False),
+    "noble": ("24.04", "golang-1.25-go", False, True),
+    "resolute": ("26.04", "golang-go (>= 2:1.25~)", True, True),
 }
 
 # Build dependencies only the Plasma plugin needs.
-PLASMA_BUILD_DEPS = re.compile(
-    r"^(cmake|extra-cmake-modules|pkgconf|libnm-dev|qt6-base-dev|libkf6\S*|plasma-nm)\b")
+PLASMA_BUILD_DEPS = re.compile(r"^(extra-cmake-modules|qt6-base-dev|libkf6\S*|plasma-nm)\b")
+# Build dependencies only the GTK4 editor needs.
+GTK4_BUILD_DEPS = re.compile(r"^(libnma-gtk4-dev|libgtk-4-dev)\b")
 
 
 def run(cmd, **kw):
@@ -131,7 +133,7 @@ def vendor_cgo_sources(vendor, env):
         print(f"vendor: added {added} C source files of {mod}")
 
 
-def edit_control(path, go_dep, plasma):
+def edit_control(path, go_dep, plasma, gtk4):
     paragraphs = path.read_text().strip().split("\n\n")
     out = []
     for para in paragraphs:
@@ -146,6 +148,8 @@ def edit_control(path, go_dep, plasma):
                 dep = line.strip()
                 if dep.startswith("golang-go"):
                     line = f" {go_dep},"
+                elif GTK4_BUILD_DEPS.match(dep) and not gtk4:
+                    continue
                 elif PLASMA_BUILD_DEPS.match(dep):
                     if not plasma:
                         continue
@@ -154,8 +158,8 @@ def edit_control(path, go_dep, plasma):
                         line = f" plasma-nm (>= {upstream}), plasma-nm (<< {nxt}~),"
             lines.append(line)
         para = "\n".join(lines)
-        if not plasma:  # the Suggests field of the service names only the plugin
-            para = re.sub(r"^Suggests:\n plasma-nm-outline,\n", "", para, flags=re.M)
+        if not plasma:
+            para = re.sub(r"^ plasma-nm-outline,\n", "", para, flags=re.M)
         out.append(para)
     path.write_text("\n\n".join(out) + "\n")
 
@@ -178,7 +182,7 @@ def main():
     ap.add_argument("--out", type=Path, help="where to put the results (default dist/<series>)")
     args = ap.parse_args()
 
-    number, go_dep, plasma = SERIES[args.series]
+    number, go_dep, plasma, gtk4 = SERIES[args.series]
     base = output(["dpkg-parsechangelog", "-S", "Version"], cwd=ROOT)
     if args.snapshot:
         stamp = output(["git", "log", "-1", "--format=%cd.%h", "--date=format:%Y%m%d%H%M"], cwd=ROOT)
@@ -195,7 +199,7 @@ def main():
     vendor_cgo_sources(tree / "vendor", go_env())
     if plasma:
         bundle_plasma_headers(tree)
-    edit_control(tree / "debian/control", go_dep, plasma)
+    edit_control(tree / "debian/control", go_dep, plasma, gtk4)
     add_changelog_entry(tree / "debian/changelog", version, args.series, number)
 
     # Source package first (no build dependencies needed), then the binaries.

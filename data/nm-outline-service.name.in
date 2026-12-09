@@ -5,4 +5,14 @@ program=@LIBEXECDIR@/nm-outline-service
 supports-multiple-connections=false
 supports-safe-private-file-access=true
 
-# [libnm] / [GNOME] sections are added when the GNOME editor plugin exists (phase 4).
+# The libnm editor plugin (import, export, and the editor for GNOME), from
+# gnome/. Plasma uses its own plugin and ignores this and [GNOME].
+[libnm]
+plugin=@PLUGINDIR@/libnm-vpn-plugin-outline.so
+
+# The auth dialog asks for the access key when it isn't stored (nm-applet,
+# GNOME Shell, nmcli --ask). Package network-manager-outline-gnome.
+[GNOME]
+auth-dialog=@LIBEXECDIR@/nm-outline-auth-dialog
+supports-external-ui-mode=true
+supports-hints=true
