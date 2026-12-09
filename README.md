@@ -8,7 +8,7 @@
 <h1 align="center">network-manager-outline</h1>
 
 <p align="center">
-  Connect to <a href="https://getoutline.org">Outline</a> servers from the KDE Plasma network settings.<br>
+  Connect to <a href="https://getoutline.org">Outline</a> servers from the KDE Plasma or GNOME network settings.<br>
   No Outline client needed.
 </p>
 
@@ -19,6 +19,7 @@
   <img alt="Go 1.25" src="https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white">
   <img alt="NetworkManager 1.54" src="https://img.shields.io/badge/NetworkManager-1.54-1d99f3">
   <img alt="KDE Plasma 6" src="https://img.shields.io/badge/KDE_Plasma-6-1d99f3?logo=kde&logoColor=white">
+  <img alt="GNOME" src="https://img.shields.io/badge/GNOME-GTK3_%7C_GTK4-4a86cf?logo=gnome&logoColor=white">
   <img alt="outline-sdk" src="https://img.shields.io/badge/built_on-outline--sdk-5a5a5a">
 </p>
 
@@ -30,18 +31,20 @@
 
 A NetworkManager VPN plugin built on
 [outline-sdk](https://github.com/OutlineFoundation/outline-sdk). Paste or import
-an Outline access key, and the connection appears in System Settings and the
-network applet like any other VPN.
+an Outline access key, and the connection appears in the network settings and
+the panel like any other VPN, in KDE Plasma and in GNOME.
 
 ## Features
 
 - **Native Plasma integration.** "Outline VPN" in *System Settings → Wi-Fi &
   Networking*, connect and disconnect from the panel applet.
+- **Native GNOME integration.** "Outline" in *Settings → Network → VPN* and
+  nm-connection-editor, connect from the system menu.
 - **Access keys as you get them.** Paste a key or import a `.txt` file
   containing one. Static `ss://` keys (Outline, SIP002 and legacy formats) and
   dynamic `ssconf://` keys, fetched from your provider on every connect.
-- **Secure key storage.** Store the key in KWallet for your user, system-wide,
-  or be asked every time.
+- **Secure key storage.** Store the key in KWallet or the GNOME keyring for
+  your user, system-wide, or be asked every time.
 - **Everything through the tunnel.** IPv4, IPv6, DNS (no leaks to other links)
   and UDP when the server supports it, with automatic DNS-over-TCP fallback when
   it does not.
@@ -90,8 +93,10 @@ bypasses the tunnel), DNS through systemd-resolved, and clean teardown.
 ## Requirements
 
 - Linux with NetworkManager 1.54 and systemd-resolved
-- KDE Plasma 6 for the settings UI (tested on Plasma 6.6.6, Ubuntu 26.04)
-- To build: Go 1.25+, a C compiler, CMake, Qt 6 and KF6 development packages
+- For the settings UI: KDE Plasma 6 (tested on Plasma 6.6.6, Ubuntu 26.04), or
+  GNOME (GNOME Settings with GTK3 or GTK4) or nm-connection-editor
+- To build: Go 1.25+, a C compiler, CMake; Qt 6 and KF6 development packages
+  for Plasma, GTK and libnma development packages for GNOME
 
 ## Installation
 
@@ -103,16 +108,19 @@ Packages for Ubuntu 22.04, 24.04 and 26.04 are in the Launchpad PPA
 ```sh
 sudo add-apt-repository ppa:a13xcrack/network-manager-outline
 
-# Ubuntu 26.04 with KDE Plasma 6: the service and the Plasma plugin
+# GNOME (Ubuntu 22.04, 24.04, 26.04)
+sudo apt install network-manager-outline network-manager-outline-gnome
+
+# KDE Plasma 6 (Ubuntu 26.04)
 sudo apt install network-manager-outline plasma-nm-outline
 
-# Ubuntu 22.04 and 24.04 (Plasma 5): the service only, use it with nmcli
+# nmcli only (Ubuntu 22.04 and 24.04 have Plasma 5, which isn't supported)
 sudo apt install network-manager-outline
 ```
 
-If "Outline VPN" doesn't show up in System Settings right away, restart
-NetworkManager (`sudo systemctl restart NetworkManager`) and reopen System
-Settings.
+If Outline doesn't show up in the settings right away, restart
+NetworkManager (`sudo systemctl restart NetworkManager`) and reopen the
+settings.
 
 `plasma-nm-outline` is built for one plasma-nm version (see the note below),
 so apt may hold back a plasma-nm update until a matching release is in the
@@ -128,11 +136,12 @@ Ubuntu release.
 ```sh
 sudo apt install debhelper golang-go   # plus anything `dpkg-checkbuilddeps` lists
 make deb
-sudo apt install ./dist/network-manager-outline_*.deb ./dist/plasma-nm-outline_*.deb
+sudo apt install ./dist/network-manager-outline_*.deb ./dist/network-manager-outline-gnome_*.deb  # and/or plasma-nm-outline
 ```
 
-This builds two packages: `network-manager-outline` (the service) and
-`plasma-nm-outline` (the Plasma plugin). See
+This builds three packages: `network-manager-outline` (the service),
+`network-manager-outline-gnome` (the GNOME plugin) and `plasma-nm-outline`
+(the Plasma plugin). See
 [docs/packaging.md](docs/packaging.md).
 
 ### From source
@@ -147,6 +156,11 @@ sudo apt install golang gcc make cmake extra-cmake-modules libnm-dev \
 make
 sudo make install
 sudo systemctl restart NetworkManager   # first install only
+
+# GNOME plugin (also needed for importing key files with nmcli)
+sudo apt install libnma-dev libgtk-3-dev libnma-gtk4-dev libgtk-4-dev
+make gnome
+sudo make install-gnome
 
 # Plasma plugin
 make plasma
@@ -174,6 +188,13 @@ everything; `PREFIX` and `DESTDIR` work as usual.
    pick a `.txt` file containing the key.
 3. Connect from the network applet in the panel.
 
+### In GNOME
+
+1. Open *Settings → Network*, click **+** next to VPN and choose **Outline**.
+   Or choose **Import from file…** and pick a `.txt` file containing the key.
+2. Paste your access key and click **Add**.
+3. Connect from the system menu.
+
 ### With nmcli
 
 ```sh
@@ -181,6 +202,12 @@ read -rs KEY        # paste the key, then Enter; keeps it out of shell history
 nmcli connection add type vpn vpn-type outline con-name outline vpn.secrets "access-key=$KEY"
 unset KEY
 nmcli connection up outline
+```
+
+Or import a text file containing the key:
+
+```sh
+nmcli connection import type outline file key.txt
 ```
 
 ### Settings
@@ -224,6 +251,7 @@ Launchpad PPA are made by manual workflows. See [docs/ci.md](docs/ci.md).
 make lint          # golangci-lint, as in the PR check
 make test          # Go tests, including D-Bus tests against a private dbus-daemon
 make plasma-test   # loads the built Plasma plugin offscreen and tests it
+make gnome-test    # tests the GNOME plugin, editors (need a display) and auth dialog
 make icons         # regenerates the SVG and PNG icons (needs inkscape for the PNGs)
 ```
 
@@ -246,7 +274,7 @@ go test -c -o bin/tun.test ./internal/tun && sudo bin/tun.test -test.v
 | `data/` | NetworkManager `.name` file, D-Bus policy, icons |
 | `docs/` | Plan, architecture, protocol reference |
 | `debian/` | Debian packaging |
-| `gnome/` | Placeholder for GNOME support |
+| `gnome/` | GNOME (libnma) VPN plugin: libnm plugin, GTK3/GTK4 editor, auth dialog |
 
 </details>
 
@@ -256,6 +284,7 @@ go test -c -o bin/tun.test ./internal/tun && sudo bin/tun.test -test.v
 - [Architecture](docs/architecture.md): components, connection lifecycle, routing and DNS
 - [NetworkManager VPN D-Bus protocol](docs/nm-vpn-dbus-protocol.md): as implemented, verified against NetworkManager 1.54.3
 - [Plasma plugin](docs/plasma-plugin.md): how it is built and why it must be rebuilt after upgrades
+- [GNOME support](docs/gnome.md): the libnm plugin, the editors and the auth dialog
 - [Packaging](docs/packaging.md): Debian packages and plasma-nm version pinning
 - [CI and releases](docs/ci.md): workflows, release process, Launchpad PPA setup
 
@@ -267,11 +296,11 @@ go test -c -o bin/tun.test ./internal/tun && sudo bin/tun.test -test.v
 - [x] Stay connected when the network changes
 - [x] Debian packages
 - [x] CI and Launchpad PPA releases
-- [ ] GNOME support
+- [x] GNOME support
 
 ## License
 
-- The service and everything outside `plasma/`: [Apache License 2.0](LICENSE),
-  like outline-sdk.
+- The service, the GNOME plugin and everything else outside `plasma/`:
+  [Apache License 2.0](LICENSE), like outline-sdk.
 - The Plasma plugin in `plasma/`: [GNU GPL v2 or later](plasma/LICENSE),
   because it links plasma-nm.

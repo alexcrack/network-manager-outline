@@ -1,8 +1,10 @@
 #!/usr/bin/make -f
-# Builds up to two packages from one tree:
-#   network-manager-outline  Go service, NetworkManager .name file, D-Bus policy, icon
-#   plasma-nm-outline        Plasma VPN plugin (CMake, in plasma/), only when
-#                            debian/control lists it (Plasma 6: Ubuntu 26.04+)
+# Builds up to three packages from one tree:
+#   network-manager-outline        Go service, NetworkManager .name file, D-Bus
+#                                  policy, icon, libnm plugin (from gnome/)
+#   network-manager-outline-gnome  GTK3/GTK4 editors and auth dialog (gnome/)
+#   plasma-nm-outline              Plasma VPN plugin (CMake, in plasma/), only when
+#                                  debian/control lists it (Plasma 6: Ubuntu 26.04+)
 #
 # Locally, use `make deb`: it fetches the plasma-nm headers this build needs
 # (plasma/third_party/plasma-nm) and collects the results in dist/. For Ubuntu
@@ -13,6 +15,7 @@
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 DPKG_EXPORT_BUILDFLAGS = 1
 include /usr/share/dpkg/buildflags.mk
+include /usr/share/dpkg/architecture.mk
 
 # Go: hardened cgo flags, position-independent executable, reproducible paths,
 # never download a different toolchain. Vendored modules when present (source
@@ -39,6 +42,8 @@ endif
 
 WITH_PLASMA := $(filter plasma-nm-outline,$(shell dh_listpackages 2>/dev/null))
 PLASMA_BUILD := obj-plasma
+GNOME_BUILD := obj-gnome
+NM_PLUGIN_DIR := /usr/lib/$(DEB_HOST_MULTIARCH)/NetworkManager
 PLASMA_NM_SRC := $(CURDIR)/plasma/third_party/plasma-nm
 
 # The plugin links plasma-nm's internal editor library, which has no stable
@@ -52,9 +57,11 @@ PLASMA_NM_NEXT     := $(shell echo '$(PLASMA_NM_UPSTREAM)' | awk -F. -v OFS=. '{
 	dh $@
 
 override_dh_auto_clean:
-	rm -rf $(PLASMA_BUILD) bin debian/.gocache debian/.gopath
+	rm -rf $(PLASMA_BUILD) $(GNOME_BUILD) bin debian/.gocache debian/.gopath
 
 override_dh_auto_configure:
+	dh_auto_configure --sourcedirectory=gnome --builddirectory=$(GNOME_BUILD) -- \
+	  -DNM_PLUGIN_DIR=$(NM_PLUGIN_DIR) -DCMAKE_INSTALL_LIBEXECDIR=libexec -DBUILD_TESTING=ON
 ifneq (,$(WITH_PLASMA))
 	@test -f $(PLASMA_NM_SRC)/libs/editor/vpnuiplugin.h || \
 	  { echo "plasma-nm headers missing in $(PLASMA_NM_SRC); build with 'make deb'" >&2; exit 1; }
@@ -65,6 +72,7 @@ endif
 override_dh_auto_build:
 	go version
 	$(MAKE) service
+	dh_auto_build --sourcedirectory=gnome --builddirectory=$(GNOME_BUILD)
 ifneq (,$(WITH_PLASMA))
 	dh_auto_build --sourcedirectory=plasma --builddirectory=$(PLASMA_BUILD)
 endif
@@ -72,13 +80,16 @@ endif
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	$(MAKE) test
+	cd $(GNOME_BUILD) && NO_AT_BRIDGE=1 GTK_A11Y=none xvfb-run -a ctest --output-on-failure
 ifneq (,$(WITH_PLASMA))
 	cd $(PLASMA_BUILD) && QT_QPA_PLATFORM=offscreen ctest --output-on-failure
 endif
 endif
 
 override_dh_auto_install:
-	$(MAKE) install-service PREFIX=/usr DESTDIR=$(CURDIR)/debian/network-manager-outline
+	$(MAKE) install-service PREFIX=/usr NMPLUGINDIR=$(NM_PLUGIN_DIR) DESTDIR=$(CURDIR)/debian/network-manager-outline
+	DESTDIR=$(CURDIR)/debian/network-manager-outline cmake --install $(GNOME_BUILD) --component libnm
+	DESTDIR=$(CURDIR)/debian/network-manager-outline-gnome cmake --install $(GNOME_BUILD) --component gnome
 ifneq (,$(WITH_PLASMA))
 	DESTDIR=$(CURDIR)/debian/plasma-nm-outline cmake --install $(PLASMA_BUILD)
 endif

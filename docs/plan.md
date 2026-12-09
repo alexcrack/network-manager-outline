@@ -109,7 +109,8 @@ Goal: `nmcli connection up` works with a real `ss://` key.
 - [x] Vendored Go modules and bundled plasma-nm headers, for clean-chroot builds (PPA): `tools/deb-series.py`, checked by building all three releases offline in clean containers
 - [x] CI: Check PR (lint, tests), Build (Ubuntu 22.04, 24.04, 26.04), Prepare release (release/A.B → vA.B.C, draft GitHub release), Publish release (Launchpad PPA). See [ci.md](ci.md).
 - [ ] First release through the PPA (needs the Launchpad setup in [ci.md](ci.md#one-time-setup))
-- [ ] GNOME / nm-connection-editor plugin (libnma, GTK3 and GTK4)
+- [x] GNOME / nm-connection-editor plugin (libnma, GTK3 and GTK4): libnm plugin (import/export, also for nmcli), editor, auth dialog with external UI mode; package `network-manager-outline-gnome` for all three releases. See [gnome.md](gnome.md).
+- [ ] Manual test of the GNOME plugin on a GNOME desktop (Settings, system menu, "ask every time")
 - [ ] Propose the Plasma plugin upstream to plasma-nm
 
 ## Decisions
@@ -136,7 +137,8 @@ clean teardown.
 ### UI per desktop
 The settings dialog must match the desktop: C++/Qt for Plasma, C/GTK for
 GNOME. The service and the UI share only the setting names
-(`internal/outline/keys.go` and `plasma/src/nm-outline-service.h`).
+(`internal/outline/keys.go`, `plasma/src/nm-outline-service.h` and
+`gnome/src/nm-outline-service.h`).
 
 ### Server hostname replaced by its IP
 The service resolves the server's hostname once, before NetworkManager

@@ -246,8 +246,8 @@ NetworkManager), agent-owned (KWallet via Plasma), or always ask.
 | `internal/tun` | TUN device |
 | `data/` | NM `.name` file, D-Bus policy |
 | `plasma/` | Plasma UI plugin |
-| `gnome/` | GNOME plugin (phase 4) |
-| `debian/` | Packaging (phase 4) |
+| `gnome/` | GNOME plugin: libnm plugin, GTK3/GTK4 editor, auth dialog ([gnome.md](gnome.md)) |
+| `debian/` | Packaging ([packaging.md](packaging.md)) |
 | `docs/` | This documentation |
 
 ## Testing

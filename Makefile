@@ -12,6 +12,8 @@ DBUSDIR    ?= $(PREFIX)/share/dbus-1/system.d
 ICONDIR    ?= $(PREFIX)/share/icons/hicolor/scalable/apps
 HICOLORDIR ?= $(PREFIX)/share/icons/hicolor
 ICON_SIZES := 16 32 64 128
+MULTIARCH  ?= $(shell gcc -print-multiarch 2>/dev/null)
+NMPLUGINDIR ?= $(PREFIX)/lib$(if $(MULTIARCH),/$(MULTIARCH))/NetworkManager
 DESTDIR    ?=
 
 GO  ?= go
@@ -19,7 +21,7 @@ BIN := bin/nm-outline-service
 
 PLASMA_NM_VERSION ?= $(shell dpkg-query -W -f='$${Version}' plasma-nm 2>/dev/null | sed -E 's/^[0-9]+://; s/-.*//')
 
-.PHONY: all service test vet lint icons plasma plasma-test deb deb-series install install-service install-plasma uninstall clean
+.PHONY: all service test vet lint icons plasma plasma-test gnome gnome-test deb deb-series install install-service install-plasma install-gnome uninstall clean
 
 all: service
 
@@ -63,6 +65,18 @@ plasma: plasma/third_party/plasma-nm
 plasma-test: plasma
 	cd plasma/build && QT_QPA_PLATFORM=offscreen ctest --output-on-failure
 
+# GNOME: the libnm editor plugin (import/export, also for nmcli), the GTK3
+# and GTK4 editors and the auth dialog, whichever GTK libnma has -dev
+# packages installed (libnm only, without them). See docs/gnome.md.
+gnome:
+	cmake -S gnome -B gnome/build -DCMAKE_INSTALL_PREFIX=$(PREFIX) \
+	  -DCMAKE_INSTALL_LIBEXECDIR=$(LIBEXECDIR) -DNM_PLUGIN_DIR=$(NMPLUGINDIR) -DBUILD_TESTING=ON
+	cmake --build gnome/build
+
+# The editor tests need a display; without one they are skipped (CI uses xvfb-run).
+gnome-test: gnome
+	cd gnome/build && ctest --output-on-failure
+
 # Debian packages (network-manager-outline, plasma-nm-outline) into dist/.
 # Needs debhelper and the build dependencies in debian/control
 # (`dpkg-checkbuilddeps` lists what is missing).
@@ -90,7 +104,7 @@ install-service:
 	  test -z "$$stale" || echo "warning: $$stale is newer than $(BIN); run 'make' to rebuild" >&2
 	install -Dm755 $(BIN) $(DESTDIR)$(LIBEXECDIR)/nm-outline-service
 	install -d $(DESTDIR)$(NMVPNDIR)
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|g' data/nm-outline-service.name.in > $(DESTDIR)$(NMVPNDIR)/nm-outline-service.name
+	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|g; s|@PLUGINDIR@|$(NMPLUGINDIR)|g' data/nm-outline-service.name.in > $(DESTDIR)$(NMVPNDIR)/nm-outline-service.name
 	chmod 644 $(DESTDIR)$(NMVPNDIR)/nm-outline-service.name
 	install -Dm644 data/nm-outline-service.conf $(DESTDIR)$(DBUSDIR)/nm-outline-service.conf
 	install -Dm644 data/icons/nm-outline.svg $(DESTDIR)$(ICONDIR)/nm-outline.svg
@@ -103,7 +117,15 @@ install-plasma:
 	@test -d plasma/build || { echo "Plasma plugin not built; run 'make plasma' as your user first" >&2; exit 1; }
 	DESTDIR=$(DESTDIR) cmake --install plasma/build
 
+install-gnome:
+	@test -d gnome/build || { echo "GNOME plugin not built; run 'make gnome' as your user first" >&2; exit 1; }
+	DESTDIR=$(DESTDIR) cmake --install gnome/build
+
 uninstall:
+	rm -f $(DESTDIR)$(NMPLUGINDIR)/libnm-vpn-plugin-outline.so \
+	  $(DESTDIR)$(NMPLUGINDIR)/libnm-vpn-plugin-outline-editor.so \
+	  $(DESTDIR)$(NMPLUGINDIR)/libnm-gtk4-vpn-plugin-outline-editor.so \
+	  $(DESTDIR)$(LIBEXECDIR)/nm-outline-auth-dialog
 	rm -f $(DESTDIR)$(LIBEXECDIR)/nm-outline-service
 	rm -f $(DESTDIR)$(PREFIX)/lib/*/qt6/plugins/plasma/network/vpn/plasmanetworkmanagement_outlineui.so
 	rm -f $(DESTDIR)$(NMVPNDIR)/nm-outline-service.name
@@ -112,4 +134,4 @@ uninstall:
 	for s in $(ICON_SIZES); do rm -f $(DESTDIR)$(HICOLORDIR)/$${s}x$${s}/apps/nm-outline.png; done
 
 clean:
-	rm -rf bin plasma/build obj-plasma dist
+	rm -rf bin plasma/build obj-plasma gnome/build obj-gnome dist

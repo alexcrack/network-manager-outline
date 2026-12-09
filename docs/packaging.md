@@ -4,7 +4,8 @@
 
 | Package | Contents | Depends on |
 |---|---|---|
-| `network-manager-outline` | `/usr/libexec/nm-outline-service`, the NetworkManager `.name` file, the D-Bus policy, the `nm-outline` icon (SVG, and PNG at 16–128 px) | `network-manager`, libc |
+| `network-manager-outline` | `/usr/libexec/nm-outline-service`, the NetworkManager `.name` file, the D-Bus policy, the `nm-outline` icon (SVG, and PNG at 16–128 px), the libnm plugin `libnm-vpn-plugin-outline.so` (import/export, also for nmcli) | `network-manager`, libc, libnm, GLib |
+| `network-manager-outline-gnome` | The GNOME editors (GTK3, and GTK4 on 24.04+) and `nm-outline-auth-dialog`, see [gnome.md](gnome.md) | `network-manager-outline` of the same version, GTK, libnma |
 | `plasma-nm-outline` | The Plasma VPN plugin | `network-manager-outline` of the same version, `plasma-nm` of the exact upstream version it was built against |
 
 ## Building
@@ -21,7 +22,8 @@ ls dist/
    `plasma/third_party/plasma-nm` (headers only, see
    [plasma-plugin.md](plasma-plugin.md));
 2. runs `dpkg-buildpackage -us -uc -b`, which builds the service and the
-   plugin, runs both test suites, and packs the `.deb` files;
+   plugins, runs the test suites (the GNOME editors' under `xvfb-run`), and
+   packs the `.deb` files;
 3. moves the results from the parent directory into `dist/`.
 
 Skip the tests with `DEB_BUILD_OPTIONS=nocheck make deb`.
@@ -47,9 +49,10 @@ copies the working tree to `build/deb/<series>/` and there:
 - **bundles the plasma-nm headers** (26.04 only) of the plasma-nm version
   apt would install, which is what Launchpad builds against, and pins the
   build dependency to it, e.g. `plasma-nm (>= 4:6.6.7), plasma-nm (<< 4:6.6.8~)`;
-- **adapts `debian/control`**: 22.04 and 24.04 (Plasma 5) get only
-  `network-manager-outline`, without the plugin's build dependencies, and
-  Go from `golang-1.25-go`;
+- **adapts `debian/control`**: 22.04 and 24.04 (Plasma 5) get no
+  `plasma-nm-outline`, without the Plasma plugin's build dependencies, and
+  Go from `golang-1.25-go`; 22.04 (no GTK4 libnma) builds the GNOME plugin
+  without the GTK4 editor (its GNOME Settings 41 is GTK3);
 - **adds a changelog entry** with the version `<version>~ubuntu<NN.NN>.1`,
   e.g. `0.2.0~ubuntu22.04.1`. The suffixes sort in release order and below
   `0.2.0`, so upgrading Ubuntu upgrades the package.
@@ -66,8 +69,11 @@ All three were checked this way, offline, before the workflows existed.
 ## How `debian/rules` works
 
 - **Two build systems in one tree.** The Go service is built with the
-  top-level Makefile (`make service`, `make install-service`), the plugin with
-  CMake in `obj-plasma/`. Each installs straight into its package directory.
+  top-level Makefile (`make service`, `make install-service`), the plugins with
+  CMake in `obj-gnome/` and `obj-plasma/`. Each installs straight into its
+  package directory; the GNOME build's install components split it between
+  the service package (`libnm`: the libnm plugin) and
+  `network-manager-outline-gnome` (`gnome`).
 - **Hardening.** Debian's build flags are passed to cgo, and the service is
   built as a position-independent executable (`-buildmode=pie`).
   `GOTOOLCHAIN=local` stops Go from downloading another toolchain and

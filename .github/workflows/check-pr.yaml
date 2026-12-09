@@ -4,8 +4,8 @@ run-name: Check PR \#${{ github.event.pull_request.number }} by ${{ github.actor
 # Checks the code of each pull request:
 # - Go: golangci-lint (.golangci.yml: gofmt, go vet, staticcheck, errcheck, ...);
 # - tests: the Go tests (with the race detector, D-Bus tests against a private
-#   dbus-daemon) and the Plasma plugin's offscreen tests, on Ubuntu 26.04, the
-#   only release with Plasma 6.
+#   dbus-daemon), the Plasma plugin's offscreen tests and the GNOME plugin's
+#   tests (editors under Xvfb), on Ubuntu 26.04, the only release with Plasma 6.
 # The packages for every Ubuntu release are built by Build (build.yaml), by hand.
 
 on:
@@ -53,7 +53,8 @@ jobs:
             ca-certificates git make gcc g++ libc6-dev golang-go dbus-daemon \
             cmake extra-cmake-modules pkgconf libnm-dev qt6-base-dev \
             libkf6networkmanagerqt-dev libkf6i18n-dev libkf6coreaddons-dev \
-            libkf6widgetsaddons-dev plasma-nm
+            libkf6widgetsaddons-dev plasma-nm \
+            libnma-dev libgtk-3-dev libnma-gtk4-dev libgtk-4-dev xvfb xauth
 
       - uses: actions/checkout@v7
 
@@ -64,3 +65,9 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           make plasma-test
+
+      - name: GNOME plugin tests
+        env:
+          NO_AT_BRIDGE: 1
+          GTK_A11Y: none
+        run: xvfb-run -a make gnome-test
